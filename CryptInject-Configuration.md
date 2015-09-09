@@ -1,4 +1,3 @@
-### Configuration
 When preloading types, or when creating new proxies, the developer can pass a custom configuration to the proxy host. This applies only the first time the type being wrapped is seen. Subsequent calls to Create() (on the same object type) with configuration objects provided will use the original configuration given. This configuration can specify the following behaviors:
 * **ProxySerializeFunction** - This event allows the developer to specify an alternate serialization strategy when encrypting objects. The default behavior is to use BinaryFormatter.
 * **ProxyDeserializeFunction** - This event allows the developer to specify an alternate deserialization strategy when decrypting objects. The default behavior is to use BinaryFormatter.

@@ -1,4 +1,3 @@
-### The WPF Demo
 Included is a rudimentary WPF-based demo, to show the flexibility of CryptInject in a situation where databinding is necessary. This application uses a set of random data to simulate viewing a list of medical records as entities.
 
 The first time you open the application, there will be no data in the list. Click "Keyring Management" first. This allows you to see what keys are currently loaded.

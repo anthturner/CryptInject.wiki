@@ -1,0 +1,1 @@
+![CryptInject Data Flow Diagram](https://raw.githubusercontent.com/mzxgiant/CryptInject/master/cryptinject_diagram.png)

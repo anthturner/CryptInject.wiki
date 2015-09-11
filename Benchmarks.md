@@ -1,16 +1,25 @@
-Type                        | Without CryptInject | With CryptInject | % Change
-----------------------------|---------------------|------------------|--------
-In-Memory Access (String)   | ~0.0001080s         | ~0.0001100s      | +1.9%
-In-Memory Access (Int32)    | ~0.0001000s         | ~0.0001030s      | +3%
-Binary Formatter Serialize  | 0.0000680s          | 0.0003208s       | +371.8%
-Binary Formatter Deserialize| 0.0002004s          | 0.0093496s       | +4565.5%
-Data Contract Serialize     | 0.0000275s          | 0.0000448s       | +62.9%
-Data Contract Deserialize   | 0.0040989s          | 0.0043501s       | +6.1%
-JSON.NET Serialize          | 0.0000226s          | 0.0000615s       | +172.1%
-JSON.NET Deserialize        | 0.0018010s          | 0.0697849s       | +3774.8%
+|Type  	|AES   	|3DES  	|AES-3DES	|None|
+|---	|:-:	|:-:	|:-:	|:-:	|
+|Guid	|3.475s   	|11.257s   	|12.892s   	|0.027s   	|
+|Int32	|2.799s   	|10.399s   	|12.398s   	|0.022s   	|
+|String	|2.530s   	|9.988s   	|11.542s   	|0.025s   	|
+Above numbers are based on executing 100,000 retrievals of the given type.
 
-In-memory access benchmarks are approximated due to the potential for JIT optimization and should not be relied upon for hard and fast metrics. EF and NHibernate metrics will be added shortly.
+|Type  	|Without CryptInject   	|With CryptInject   	|
+|---	|:-:	|:-:	|:-:	|
+|BinaryFormatter Serialize 1x   	|0.0000394s   	|0.0002084s   	|
+|BinaryFormatter Serialize 10000x   	|0.204s   	|1.256s   	|
+|BinaryFormatter Deserialize 1x  	|0.0000876s   	|0.0178432s   	|
+|BinaryFormatter Deserialize 10000x   	|0.693s   	|4.697s   	|
+|DataContract Serialize 1x   	|0.0000253s   	|0.0002828s   	|
+|DataContract Serialize 10000x   	|0.439s   	|0.484s   	|
+|DataContract Deserialize 1x   	|0.0062295s   	|0.0040628s   	|
+|DataContract Deserialize 10000x   	|0.439s   	|0.484s   	|
+|JSON.NET Serialize 1x   	|0.0000135s   	|0.000109s   	|
+|JSON.NET Serialize 10000x   	|0.049s   	|0.884s   	|
+|JSON.NET Deserialize 1x   	|0.002128s   	|0.0408896s   	|
+|JSON.NET Deserialize 10000x   	|0.492s   	|2.326s   	|
 
-All benchmarks are based on the same object, involving an AES key, a 3DES key, and an AES-3DES nested key.
+EF and NHibernate metrics will be added shortly.
 
 All benchmarks are made available via CryptInject.Tests in the "Performance" category.

@@ -3,7 +3,7 @@ As a way to shortcut development for 3rd party users, a keyring management syste
 
 *Keyrings, when exported, contain encryption keys without any protection. Developers should take this into account when storing keys.*
 
-A keyring may only have one of each key name loaded at a time. The active keyring is always held in a static variable, at **EncryptionManager.Keyring**.
+A keyring may only have one of each key name loaded at a time. Keyrings can be assigned to instances, types, or globally. The keyring will be prioritized Global -> Type -> Instance when being evaluated for a given key. The global keyring is a static object available at **Keyring.GlobalKeyring**.
 
 ### EncryptionKey
 All cryptographic wrappers inherit from EncryptionKey. If a developer wants to write their own cryptographic routines, it is necessary to extend this class.

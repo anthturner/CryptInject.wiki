@@ -141,7 +141,7 @@ public class InnerObject
 }
 ```
 
-#### DataObjectInstance Class
+#### DataObjectInstanceContract Class
 ```c#
 [DataContract]
 [SerializerRedirect(typeof(DataContractAttribute))]

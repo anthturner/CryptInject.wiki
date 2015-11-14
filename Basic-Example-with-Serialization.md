@@ -1,73 +1,164 @@
 ```c#
-// Must implement serialization functions; this is how the encryptor serializes the object into bytes
-static void Main()
+static void Main(string[] args)
 {
-    var binaryFormatter = new BinaryFormatter();
-    binaryFormatter.Binder = new EncryptionProxySerializationBinder();
+	// Create 3 new keys with randomly generated key material
+	Keyring.GlobalKeyring.Add("Sensitive Information", AesEncryptionKey.Create(TripleDesEncryptionKey.Create()));
+	Keyring.GlobalKeyring.Add("Semi-Sensitive Information", TripleDesEncryptionKey.Create());
+	Keyring.GlobalKeyring.Add("Non-Sensitive Information", TripleDesEncryptionKey.Create());
 
-    // Create 3 new keys with randomly generated key material
-    var keyring = new Keyring();
-    keyring.Add("Sensitive Information", AesEncryptionKey.Create(TripleDesEncryptionKey.Create()));
-    keyring.Add("Semi-Sensitive Information", TripleDesEncryptionKey.Create());
-    keyring.Add("Non-Sensitive Information", TripleDesEncryptionKey.Create());
+	using (var keyringExportStream = new FileStream("keyring.dat", FileMode.Create))
+	{
+		// Export only 2 of the 3 keys we created, for example...
+		Keyring.GlobalKeyring.ExportToStream(keyringExportStream, "Non-Sensitive Information", "Semi-Sensitive Information");
+	}
 
-    using (var keyringExportStream = new FileStream("keyring.dat", FileMode.Create))
-    {
-        // Export only 2 of the 3 keys we created, for example...
-        keyring.ExportToStream(keyringExportStream, "Non-Sensitive Information", "Semi-Sensitive Information");
-    }
+	using (var keyringImportStream = new FileStream("keyring.dat", FileMode.Open))
+	{
+		Keyring.GlobalKeyring.ImportFromStream(keyringImportStream);
+	}
 
-    using (var keyringImportStream = new FileStream("keyring.dat", FileMode.Open))
-    {
-        EncryptionManager.Keyring.ImportFromStream(keyringImportStream);
-    }
+	// Create a new instance of the object you're serializing (class for this is below)
+	var proxy = new DataObjectInstance().AsEncrypted();
+	var proxyDc = new DataObjectInstanceContract().AsEncrypted();
+	proxy.Integer = 12;
+	proxy.String = "abc";
 
-    // Create a new instance of the object you're serializing (class for this is below)
-    var proxy = EncryptionManager.Create<DataObjectInstance>();
-    proxy.Integer = 12; // this won't work because we only exported 2 of the 3 keys and this is annotated with the third key :)
-    proxy.String = "abc";
-    proxy.Member = EncryptionManager.Create<InnerObject>();
-    proxy.Member.HelloStr = "Hello, world!";
+	// Do the same for the DataContract-annotated type
+	proxyDc.Integer = 12;
+	proxyDc.String = "abc";
 
-    Console.WriteLine("Before lock: " + proxy.Integer + ", '" + proxy.String + "', '" + proxy.Member.HelloStr + "'");
+	Console.WriteLine("Before lock: " + proxy.Integer + ", '" + proxy.String + "'");
 
-    // Lock out access to all keys (and clear cached values)
-    EncryptionManager.Keyring.Lock();
+	// Lock out access to all keys (and clear cached values)
+	Keyring.GlobalKeyring.Lock();
 
-    // Serialize to a stream
-    var msOut = new MemoryStream();
-    binaryFormatter.Serialize(msOut, proxy);
+	var bfProxy = TestBinaryFormatter(proxy);
+	var dcProxy = TestDataContractSerializer(proxyDc);
+	var jsonProxy = TestJsonSerializer(proxy);
 
-    // Rewind and deserialize back to a new object (notice the "as {original type}" here)
-    msOut.Seek(0, SeekOrigin.Begin);
-    var resultObj = binaryFormatter.Deserialize(msOut) as DataObjectInstance;
+	Console.WriteLine("Before unlock: " + proxy.Integer + ", '" + proxy.String + "'");
+	Keyring.GlobalKeyring.Unlock();
+	Console.WriteLine("After unlock (BinaryFormatter): " + bfProxy.Integer + ", '" + bfProxy.String + "'");
+	Console.WriteLine("After unlock (DataContract): " + dcProxy.Integer + ", '" + dcProxy.String + "'");
+	Console.WriteLine("After unlock (JSON): " + jsonProxy.Integer + ", '" + jsonProxy.String + "'");
 
-    Console.WriteLine("Before unlock: " + resultObj.Integer + ", '" + resultObj.String + "', '" + resultObj.Member.HelloStr + "'");
-    EncryptionManager.Keyring.Unlock();
-    Console.WriteLine("After unlock: " + resultObj.Integer + ", '" + resultObj.String + "', '" + resultObj.Member.HelloStr + "'");
+	Console.ReadLine();
+}
+
+private static T TestBinaryFormatter<T>(T obj)
+{
+	var memoryStream = new MemoryStream();
+	var binaryFormatter = new BinaryFormatter();
+	binaryFormatter.Serialize(memoryStream, obj);
+
+	memoryStream.Seek(0, SeekOrigin.Begin); // rewind
+
+	binaryFormatter = new BinaryFormatter();
+	return (T)binaryFormatter.Deserialize(memoryStream);
+}
+
+private static T TestDataContractSerializer<T>(T obj) where T : class
+{
+	var memoryStream = new MemoryStream();
+	var dc = new DataContractSerializer(obj.GetType(), obj.GetKnownTypes());
+	dc.WriteObject(memoryStream, obj);
+
+	memoryStream.Seek(0, SeekOrigin.Begin); // rewind
+
+	return (T)dc.ReadObject(memoryStream);
+}
+
+private static T TestJsonSerializer<T>(T obj)
+{
+	var jsonStr = JsonConvert.SerializeObject(obj, new JsonSerializerSettings() { TypeNameHandling = TypeNameHandling.Auto });
+	return (T)JsonConvert.DeserializeObject(jsonStr, typeof(DataObjectInstance).GetEncryptedType(), new JsonSerializerSettings() { TypeNameHandling = TypeNameHandling.Auto });
 }
 ```
 
 #### DataObjectInstance Class
 ```c#
 [Serializable]
-[SerializerRedirect(typeof (SerializableAttribute))]
-public class DataObjectInstance
+[JsonObject]
+[SerializerRedirect(typeof(SerializableAttribute))]
+public class DataObjectInstance : IDeserializationCallback
 {
-    public InnerObject Member { get; set; }
+	[JsonProperty]
+	public InnerObject Member { get; set; }
 
-    [Encryptable("Sensitive Information")]
-    public virtual int Integer { get; set; }
+	[SerializerRedirect(typeof(JsonPropertyAttribute))]
+	[Encryptable("Sensitive Information")]
+	[JsonIgnore]
+	public virtual int Integer { get; set; }
 
-    [Encryptable("Non-Sensitive Information")]
-    public virtual string String { get; set; }
+	[SerializerRedirect(typeof(JsonPropertyAttribute))]
+	[Encryptable("Non-Sensitive Information")]
+	[JsonIgnore]
+	public virtual string String { get; set; }
+
+	public DataObjectInstance()
+	{
+		this.Relink();
+	}
+
+	[OnDeserializing]
+	public void OnDeserializing(StreamingContext c)
+	{
+		this.Relink();
+	}
+
+	[OnDeserialized]
+	public void OnDeserialized(StreamingContext c)
+	{
+		this.Relink();
+	}
+
+	public void OnDeserialization(object sender)
+	{
+		this.Relink();
+	}
 }
 
 [Serializable]
-[SerializerRedirect(typeof (SerializableAttribute))]
+[JsonObject]
+[SerializerRedirect(typeof(SerializableAttribute))]
 public class InnerObject
 {
-    [Encryptable("Semi-Sensitive Information")]
-    public virtual string HelloStr { get; set; }
+	[SerializerRedirect(typeof(JsonPropertyAttribute))]
+	[Encryptable("Semi-Sensitive Information")]
+	[JsonIgnore]
+	public virtual string HelloStr { get; set; }
+
+	public InnerObject()
+	{
+		this.Relink();
+	}
+
+	[OnDeserializing]
+	public void OnDeserializing(StreamingContext c)
+	{
+		this.Relink();
+	}
+}
+```
+
+#### DataObjectInstance Class
+```c#
+[DataContract]
+[SerializerRedirect(typeof(DataContractAttribute))]
+public class DataObjectInstanceContract
+{
+	[SerializerRedirect(typeof(DataMemberAttribute))]
+	[Encryptable("Sensitive Information")]
+	public virtual int Integer { get; set; }
+
+	[SerializerRedirect(typeof(DataMemberAttribute))]
+	[Encryptable("Non-Sensitive Information")]
+	public virtual string String { get; set; }
+
+	[OnDeserializing]
+	void OnDeserializing(StreamingContext c)
+	{
+		this.Relink();
+	}
 }
 ```
